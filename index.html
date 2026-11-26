@@ -87,8 +87,12 @@ input.f{width:100%;padding:13px;border:2px solid #1b1b1b;border-radius:10px;font
 .dt{position:relative;display:block}
 .dt span{display:block;padding:13px;border:2px solid #1b1b1b;border-radius:10px;font-size:17px;font-weight:700;background:#fff}
 .dt input.dp{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;border:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.bg{border-radius:16px;padding:16px 8px;color:#fff;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.bg small{display:block;font-size:13px;font-weight:700;opacity:.95}
+.bg b{display:block;font-size:24px;margin-top:6px;line-height:1.1;word-break:break-all}
 .four{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}
-.mini{border-radius:12px;padding:8px 4px;color:#fff;text-align:center;display:flex;flex-direction:column;justify-content:space-between;min-height:68px}
+.mini{box-shadow:0 2px 5px rgba(0,0,0,.15);border-radius:12px;padding:8px 4px;color:#fff;text-align:center;display:flex;flex-direction:column;justify-content:space-between;min-height:68px}
 .mini small{font-size:10.5px;font-weight:700;line-height:1.15;opacity:.95}
 .mini b{font-size:13.5px;margin-top:4px;word-break:break-all;line-height:1.1}
 .rl{text-align:center;font-size:12px;color:#555;font-weight:700;margin-bottom:12px}
@@ -178,7 +182,7 @@ function calc(l){
   const r={sale:0,cash:0,online:0,bkt:0,loL:0,exp:0,by:{},stockIn:0,lStockIn:0};
   for(const e of l){
     if(e.type==='sale'){r.sale+=e.total;r.cash+=e.cash;r.online+=e.online;if(e.kind==='BKT')r.bkt+=e.qty;else r.loL+=e.litres}
-    else if(e.type==='expense'||e.type==='rough'){const c=e.type==='rough'?'Personal':e.cat;r.exp+=e.amount;r.by[c]=(r.by[c]||0)+e.amount;r.cash-=e.cash;r.online-=e.online}
+    else if(e.type==='expense'||e.type==='rough'){const c=catKey(e);r.exp+=e.amount;r.by[c]=(r.by[c]||0)+e.amount;r.cash-=e.cash;r.online-=e.online}
     else if(e.type==='adjust'){r.cash+=e.cash;r.online+=e.online}
     else if(e.type==='stock'){if(e.item==='LOOSE')r.lStockIn+=e.qty;else r.stockIn+=e.qty}
   }
@@ -186,9 +190,13 @@ function calc(l){
   return r;
 }
 /* ---------- fast data layer: days/{date} holds that day's entries, meta/agg holds per-day totals ---------- */
-let agg={d:{}},aggState='load',aggFresh=false,dayData={},dayUn={},dayFresh={},allData=null,allUn=null,unsubA=null,busyMig=false;
-const FIELDS=['sale','cash','online','bkt','loL','exp','stockIn','lStockIn','own','cs','sc','so','n','pr'];
-function contrib(e){const c=calc([e]),s=e.type==='sale';return {...c,own:e.type==='expense'&&e.cat==='Send to Owner'?e.amount:0,cs:s?1:0,sc:s?e.cash:0,so:s?e.online:0,n:1,pr:e.type==='rough'?1:0}}
+let agg={d:{}},aggV=0,aggState='load',aggFresh=false,dayData={},dayUn={},dayFresh={},allData=null,allUn=null,unsubA=null,busyMig=false;
+const FIELDS=['sale','cash','online','bkt','loL','exp','stockIn','lStockIn','own','cs','sc','so','n','pr','pers','sal','oth'];
+// category key: stored data is NOT changed. Petrol/unknown -> Others, rough -> Personal
+function catKey(e){if(e.type==='rough')return 'Personal';const c=e.cat;return c==='Personal'||c==='Salary'||c==='Send to Owner'?c:'Others'}
+const catLbl=k=>k==='Send to Owner'?'Owner Pay':k;
+const catName=e=>e.cat==='Petrol'?'Others (Petrol)':catLbl(catKey(e));
+function contrib(e){const c=calc([e]),s=e.type==='sale',isx=e.type==='expense'||e.type==='rough',k=isx?catKey(e):'';return {...c,pers:k==='Personal'?e.amount:0,sal:k==='Salary'?e.amount:0,oth:k==='Others'?e.amount:0,own:e.type==='expense'&&e.cat==='Send to Owner'?e.amount:0,cs:s?1:0,sc:s?e.cash:0,so:s?e.online:0,n:1,pr:e.type==='rough'?1:0}}
 function aggCalc(from,to){
   const r={};FIELDS.forEach(k=>r[k]=0);
   for(const d in agg.d){if(from&&d<from)continue;if(to&&d>to)continue;const x=agg.d[d];FIELDS.forEach(k=>r[k]+=x[k]||0)}
@@ -249,7 +257,7 @@ async function migrate(old){
       const c=contrib(e),o=dd[e.date]=dd[e.date]||{};FIELDS.forEach(k=>o[k]=R((o[k]||0)+(c[k]||0)));
     }
     if(old){const ks=Object.keys(days);for(let i=0;i<ks.length;i+=400){const b=writeBatch(db);ks.slice(i,i+400).forEach(k=>b.set(doc(db,'days',k),{e:days[k]}));await b.commit()}}
-    await setDoc(doc(db,'meta','agg'),{d:dd});
+    await setDoc(doc(db,'meta','agg'),{d:dd,v:2});
     alert('Done! '+ents.length+' entries, '+Object.keys(days).length+' days.');
   }catch(e){alert('Failed: '+(e.message||e))}
   busyMig=false;
@@ -270,7 +278,7 @@ const lbl=e=>({sale:'sale',expense:'expense',rough:'personal item',stock:'stock 
 function flds(e){
   const o={Date:fd(e.date)};
   if(e.type==='sale'){o.Item=e.kind==='BKT'?'BKT':'Loose';if(e.kind==='BKT'){o.Quantity=e.qty;o.Price=fm(e.price)}else{o.Litres=e.litres;o.Rate=fm(e.rate)}o.Total=fm(e.total);o.Payment=payTxt(e)||'-'}
-  else if(e.type==='expense'||e.type==='rough'){o.Type=e.type==='rough'?'Personal':e.cat;o.Amount=fm(e.amount);o.Note=esc(e.note)||'-';o.Payment=payTxt(e)||'-'}
+  else if(e.type==='expense'||e.type==='rough'){o.Type=catName(e);o.Amount=fm(e.amount);o.Note=esc(e.note)||'-';o.Payment=payTxt(e)||'-'}
   else if(e.type==='stock'){const L=e.item==='LOOSE';o.Item=L?'Loose':'BKT';o[L?'Litres':'Buckets']=sg(e.qty);o.Note=esc(e.note)||'-'}
   else{o.Cash=sg(e.cash);o.Online=sg(e.online)}
   return o;
@@ -310,9 +318,10 @@ function rangeLabel(){
 }
 function fourCards(){
   const r=rangeOf(),c=r?aggCalc(r[0],r[1]):aggCalc();
-  const owner=R(c.own);
+  const g=(bg,t,v)=>`<div class="bg" style="background:${bg}"><small>${t}</small><b>${fm(v)}</b></div>`;
   const m=(bg,t,v)=>`<div class="mini" style="background:${bg}"><small>${t}</small><b>${fm(v)}</b></div>`;
-  return `<div class="four">${m('#1565c0','Total sale',c.sale)}${m('#ef6c00','Total expense',R(c.exp-owner))}${m('#6a1b9a','Total owner pay',owner)}${m('#00838f','Available balance',R(c.cash+c.online))}</div><div class="rl">📅 ${rangeLabel()}</div>`;
+  const warn=isOwner()&&aggV<2?'<div class="sum"><b>One-time update needed</b><div class="hint">Tap below once so Personal, Salary and Others totals are counted correctly.</div></div><button class="big s" style="width:100%;margin-bottom:12px" data-act="rebuild">🧮 Rebuild totals now</button>':'';
+  return warn+`<div class="two">${g('linear-gradient(135deg,#1565c0,#1e88e5)','Total sale',c.sale)}${g('linear-gradient(135deg,#00695c,#00897b)','Available balance',R(c.cash+c.online))}</div><div class="four">${m('#6a1b9a','Personal',c.pers)}${m('#2e7d32','Salary',c.sal)}${m('#ef6c00','Owner pay',c.own)}${m('#455a64','Others',c.oth)}</div><div class="rl">📅 ${rangeLabel()}</div>`;
 }
 
 /* ---------- rendering ---------- */
@@ -320,7 +329,7 @@ function rowHTML(e){
   const tm=e.time?' • '+t12(e.time):'';
   let title,sub='',amt='',cls='';
   if(e.type==='sale'){title=e.kind==='BKT'?`🪣 BKT × ${e.qty} @ ${fm(e.price)}`:`🛢️ Loose ${e.litres} L @ ${fm(e.rate)}`;sub=payTxt(e);amt='+'+fm(e.total);cls='g'}
-  else if(e.type==='expense'){title=e.cat;sub=[e.note?esc(e.note):'',payTxt(e)].filter(Boolean).join(' • ');amt='−'+fm(e.amount);cls='r'}
+  else if(e.type==='expense'){title=catName(e);sub=[e.note?esc(e.note):'',payTxt(e)].filter(Boolean).join(' • ');amt='−'+fm(e.amount);cls='r'}
   else if(e.type==='rough'){title='📝 '+esc(e.note||'Personal');sub=payTxt(e);amt='−'+fm(e.amount);cls='r'}
   else if(e.type==='adjust'){title='⇄ Adjust';sub=`Cash ${sg(e.cash)} • Online ${sg(e.online)}`}
   else{title=e.item==='LOOSE'?`🛢️ Loose stock ${sg(e.qty)} L`:`📦 BKT stock ${sg(e.qty)}`;sub=esc(e.note)}
@@ -393,15 +402,15 @@ function home(){
     <button class="big" data-act="stock">+ Add Stock</button>
     <button class="big" data-act="adj">⇄ Adjust Cash/Online</button>
   </div>`:''}
-  <h2>Personal kharche: ${fm(rt)}</h2>
+  ${rough.length?`  <h2>Personal kharche: ${fm(rt)}</h2>
   <div class="rl" style="text-align:left">Auto-submits as one entry per day (11:30 PM)</div>
   ${list(rough)}
-  ${rough.length&&isOwner()?'<button class="big" style="width:100%;margin-top:4px" data-act="submitp">Submit Personal</button>':''}
+  ${rough.length&&isOwner()?'<button class="big" style="width:100%;margin-top:4px" data-act="submitp">Submit Personal</button>':''}`:''}
   <h2>Today's entries</h2>
   ${list(tx.filter(e=>e.date===t&&e.type!=='rough'&&e.type!=='adjust'))}`;
 }
 
-const catOf=e=>e.type==='rough'?'Personal':e.cat;
+const catOf=catKey;
 function groupList(l,all,kind){
   if(!l.length)return '<div class="empty">No entries</div>';
   if(!all)return list(l);
@@ -431,8 +440,8 @@ function history(){
     if(hf.exp!=='all')s=s.filter(e=>catOf(e)===hf.exp);
     const by={};let cash=0,on=0,tot=0;
     s.forEach(e=>{by[catOf(e)]=(by[catOf(e)]||0)+e.amount;cash+=e.cash;on+=e.online;tot+=e.amount});
-    const cats=Object.keys(by).map(k=>row(k,fm(by[k]),'r')).join('');
-    return bar+chips([['all','All'],['Personal','Personal'],['Petrol','Petrol'],['Send to Owner','Send to Owner'],['Others','Others']])+`<div class="sum">${row('Total expenses ('+when+')','−'+fm(tot),'r')}${cats}${row('🏦 Paid online',fm(on))}${row('💵 Paid cash',fm(cash))}</div>`+groupList(s,all,'exp');
+    const cats=Object.keys(by).map(k=>row(catLbl(k),fm(by[k]),'r')).join('');
+    return bar+chips([['all','All'],['Personal','Personal'],['Salary','Salary'],['Send to Owner','Owner Pay'],['Others','Others']])+`<div class="sum">${row('Total expenses ('+when+')','−'+fm(tot),'r')}${cats}${row('🏦 Paid online',fm(on))}${row('💵 Paid cash',fm(cash))}</div>`+groupList(s,all,'exp');
   }
   if(htab==='stock'){
     const isB=e=>(e.item||'BKT')==='BKT';
@@ -444,7 +453,7 @@ function history(){
     return bar+chips([['all','All'],['bkt','BKT stock'],['loose','Loose stock']])+`<div class="sum">${row('🪣 BKT received ('+when+')',sg(c.stockIn))}${row('🪣 BKT sold',c.bkt)}${row('🪣 BKT available now',stockNow())}${row('🛢️ Loose received',sg(c.lStockIn)+' L')}${row('🛢️ Loose sold',R(c.loL)+' L')}${row('🛢️ Loose available now',looseNow()+' L')}</div>`+groupList(s,all,'stock');
   }
   const r=calc(l);
-  const by=Object.keys(r.by).map(k=>`<div><span>${k}</span><b>${fm(r.by[k])}</b></div>`).join('');
+  const by=Object.keys(r.by).map(k=>`<div><span>${catLbl(k)}</span><b>${fm(r.by[k])}</b></div>`).join('');
   return bar+
   `<div class="sum">
     <div><span>Total sale</span><b>${fm(r.sale)}</b></div>
@@ -481,7 +490,7 @@ function draw(){
   if(f.k==='exp'){
     const p=f.cat==='Personal';
     h=`<h3>${f.id?'Edit Expense':'New Expense'}</h3>${dateField()}
-    <label>Type</label><div class="chips">${['Personal','Petrol','Send to Owner','Others'].map(c=>chip('cat',c)).join('')}</div>
+    <label>Type</label><div class="chips">${[['Personal','Personal'],['Salary','Salary'],['Send to Owner','Owner Pay'],['Others','Others']].map(([v,t])=>chip('cat',v,t)).join('')}</div>
     <label>Amount (₹)</label><input class="f" type="number" step="any" data-in="amount" value="${f.amount??''}">
     <label>${p?'Item name':'Note (what for)'}</label><input class="f" type="text" data-in="note" value="${(f.note||'').replace(/"/g,'&quot;')}">
     ${payBlock()}${foot(f.id?'Save changes':'Add expense')}`;
@@ -538,7 +547,7 @@ const closeSheet=()=>{stopViewers();$('#sheet').classList.remove('show');f=null}
 
 function base(e){const n=now();return e?{id:e.id,date:e.date,time:e.time||'',ms:e.ms||Date.now()}:{date:n.d,time:null,ms:Date.now()}}
 function openSale(e){f={k:'sale',...base(e),kind:e?e.kind:'',qty:e&&e.kind==='BKT'?e.qty:'',price:e&&e.kind==='BKT'?e.price:'',litres:e&&e.kind==='LOOSE'?e.litres:'',rate:e&&e.kind==='LOOSE'?e.rate:'',amt:e&&e.kind==='LOOSE'?String(e.total):'',pay:e?(e.cash&&e.online?'split':e.cash?'cash':'online'):'',cashAmt:e?e.cash:''};draw()}
-function openExp(e){f={k:'exp',...base(e),cat:e?(e.type==='rough'?'Personal':e.cat):'',amount:e?e.amount:'',note:e?e.note||'':'',pay:e?(e.cash&&e.online?'split':e.cash?'cash':e.online?'online':''):'',cashAmt:e?e.cash:''};draw()}
+function openExp(e){f={k:'exp',...base(e),cat:e?catKey(e):'',amount:e?e.amount:'',note:e?e.note||'':'',pay:e?(e.cash&&e.online?'split':e.cash?'cash':e.online?'online':''):'',cashAmt:e?e.cash:''};draw()}
 function openPick(){f={k:'pick'};draw()}
 function openStock(e,m,item){f={k:'stock',...base(e),item:e?(e.item||'BKT'):(item||'BKT'),mode:e?'add':(m||'add'),qty:e?e.qty:'',note:e?e.note||'':''};draw()}
 const fbErr=e=>({'auth/email-already-in-use':'This ID already exists in Firebase. Try a different name.','auth/weak-password':'Password is too weak (min 6 characters).','auth/network-request-failed':'No internet connection.','auth/too-many-requests':'Too many attempts. Try again later.'})[e.code]||('Failed: '+(e.message||e));
@@ -648,7 +657,7 @@ function save(){
     if(!f.cat)return alert('Select expense type');
     if(!(amt>0))return alert('Enter amount');
     const s=split(amt);
-    put({type:f.cat==='Personal'?'rough':'expense',...stamp(),cat:f.cat,amount:amt,note:(f.note||'').trim(),cash:s.cash,online:s.online});
+    put({type:'expense',...stamp(),cat:f.cat,amount:amt,note:(f.note||'').trim(),cash:s.cash,online:s.online});
   }
   if(f.k==='stock'){
     if(f.qty===''||isNaN(+f.qty))return alert('Enter quantity');
@@ -826,7 +835,7 @@ onAuthStateChanged(auth,u=>{
   user=u;stopAll();
   if(u){
     unsubA=onSnapshot(doc(db,'meta','agg'),s=>{
-      if(s.exists()){agg={d:s.data().d||{}};aggState='ok'}
+      if(s.exists()){agg={d:s.data().d||{}};aggV=s.data().v||0;aggState='ok'}
       else if(!s.metadata.fromCache){agg={d:{}};aggState='missing'}
       if(!s.metadata.fromCache)aggFresh=true;
       syncDays();render();autoSettle();
