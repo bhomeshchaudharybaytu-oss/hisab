@@ -91,7 +91,7 @@ input.f{width:100%;padding:13px;border:2px solid #1b1b1b;border-radius:10px;font
 .bg{border-radius:16px;padding:16px 8px;color:#fff;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.18)}
 .bg small{display:block;font-size:13px;font-weight:700;opacity:.95}
 .bg b{display:block;font-size:24px;margin-top:6px;line-height:1.1;word-break:break-all}
-.four{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}
+.four{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:6px}
 .mini{box-shadow:0 2px 5px rgba(0,0,0,.15);border-radius:12px;padding:8px 4px;color:#fff;text-align:center;display:flex;flex-direction:column;justify-content:space-between;min-height:68px}
 .mini small{font-size:10.5px;font-weight:700;line-height:1.15;opacity:.95}
 .mini b{font-size:13.5px;margin-top:4px;word-break:break-all;line-height:1.1}
@@ -191,12 +191,12 @@ function calc(l){
 }
 /* ---------- fast data layer: days/{date} holds that day's entries, meta/agg holds per-day totals ---------- */
 let agg={d:{}},aggV=0,aggState='load',aggFresh=false,dayData={},dayUn={},dayFresh={},allData=null,allUn=null,unsubA=null,busyMig=false;
-const FIELDS=['sale','cash','online','bkt','loL','exp','stockIn','lStockIn','own','cs','sc','so','n','pr','pers','sal','oth'];
+const FIELDS=['sale','cash','online','bkt','loL','exp','stockIn','lStockIn','own','cs','sc','so','n','pr','pers','rat','sal','oth'];
 // category key: stored data is NOT changed. Petrol/unknown -> Others, rough -> Personal
-function catKey(e){if(e.type==='rough')return 'Personal';const c=e.cat;return c==='Personal'||c==='Salary'||c==='Send to Owner'?c:'Others'}
-const catLbl=k=>k==='Send to Owner'?'Owner Pay':k;
+function catKey(e){if(e.type==='rough')return 'Personal';const c=e.cat;return c==='Personal'||c==='Ration'||c==='Salary'||c==='Send to Owner'?c:'Others'}
+const catLbl=k=>k==='Send to Owner'?'Owner Pay':k==='Ration'?'राशन':k;
 const catName=e=>e.cat==='Petrol'?'Others (Petrol)':catLbl(catKey(e));
-function contrib(e){const c=calc([e]),s=e.type==='sale',isx=e.type==='expense'||e.type==='rough',k=isx?catKey(e):'';return {...c,pers:k==='Personal'?e.amount:0,sal:k==='Salary'?e.amount:0,oth:k==='Others'?e.amount:0,own:e.type==='expense'&&e.cat==='Send to Owner'?e.amount:0,cs:s?1:0,sc:s?e.cash:0,so:s?e.online:0,n:1,pr:e.type==='rough'?1:0}}
+function contrib(e){const c=calc([e]),s=e.type==='sale',isx=e.type==='expense'||e.type==='rough',k=isx?catKey(e):'';return {...c,pers:k==='Personal'?e.amount:0,rat:k==='Ration'?e.amount:0,sal:k==='Salary'?e.amount:0,oth:k==='Others'?e.amount:0,own:e.type==='expense'&&e.cat==='Send to Owner'?e.amount:0,cs:s?1:0,sc:s?e.cash:0,so:s?e.online:0,n:1,pr:e.type==='rough'?1:0}}
 function aggCalc(from,to){
   const r={};FIELDS.forEach(k=>r[k]=0);
   for(const d in agg.d){if(from&&d<from)continue;if(to&&d>to)continue;const x=agg.d[d];FIELDS.forEach(k=>r[k]+=x[k]||0)}
@@ -321,7 +321,7 @@ function fourCards(){
   const g=(bg,t,v)=>`<div class="bg" style="background:${bg}"><small>${t}</small><b>${fm(v)}</b></div>`;
   const m=(bg,t,v)=>`<div class="mini" style="background:${bg}"><small>${t}</small><b>${fm(v)}</b></div>`;
   const warn=isOwner()&&aggV<2?'<div class="sum"><b>One-time update needed</b><div class="hint">Tap below once so Personal, Salary and Others totals are counted correctly.</div></div><button class="big s" style="width:100%;margin-bottom:12px" data-act="rebuild">🧮 Rebuild totals now</button>':'';
-  return warn+`<div class="two">${g('linear-gradient(135deg,#1565c0,#1e88e5)','Total sale',c.sale)}${g('linear-gradient(135deg,#00695c,#00897b)','Available balance',R(c.cash+c.online))}</div><div class="four">${m('#6a1b9a','Personal',c.pers)}${m('#2e7d32','Salary',c.sal)}${m('#ef6c00','Owner pay',c.own)}${m('#455a64','Others',c.oth)}</div><div class="rl">📅 ${rangeLabel()}</div>`;
+  return warn+`<div class="two">${g('linear-gradient(135deg,#1565c0,#1e88e5)','Total sale',c.sale)}${g('linear-gradient(135deg,#00695c,#00897b)','Available balance',R(c.cash+c.online))}</div><div class="four">${m('#6a1b9a','Personal',c.pers)}${m('#c2185b','राशन',c.rat)}${m('#2e7d32','Salary',c.sal)}${m('#ef6c00','Owner pay',c.own)}${m('#455a64','Others',c.oth)}</div><div class="rl">📅 ${rangeLabel()}</div>`;
 }
 
 /* ---------- rendering ---------- */
@@ -441,7 +441,7 @@ function history(){
     const by={};let cash=0,on=0,tot=0;
     s.forEach(e=>{by[catOf(e)]=(by[catOf(e)]||0)+e.amount;cash+=e.cash;on+=e.online;tot+=e.amount});
     const cats=Object.keys(by).map(k=>row(catLbl(k),fm(by[k]),'r')).join('');
-    return bar+chips([['all','All'],['Personal','Personal'],['Salary','Salary'],['Send to Owner','Owner Pay'],['Others','Others']])+`<div class="sum">${row('Total expenses ('+when+')','−'+fm(tot),'r')}${cats}${row('🏦 Paid online',fm(on))}${row('💵 Paid cash',fm(cash))}</div>`+groupList(s,all,'exp');
+    return bar+chips([['all','All'],['Personal','Personal'],['Ration','राशन'],['Salary','Salary'],['Send to Owner','Owner Pay'],['Others','Others']])+`<div class="sum">${row('Total expenses ('+when+')','−'+fm(tot),'r')}${cats}${row('🏦 Paid online',fm(on))}${row('💵 Paid cash',fm(cash))}</div>`+groupList(s,all,'exp');
   }
   if(htab==='stock'){
     const isB=e=>(e.item||'BKT')==='BKT';
@@ -490,7 +490,7 @@ function draw(){
   if(f.k==='exp'){
     const p=f.cat==='Personal';
     h=`<h3>${f.id?'Edit Expense':'New Expense'}</h3>${dateField()}
-    <label>Type</label><div class="chips">${[['Personal','Personal'],['Salary','Salary'],['Send to Owner','Owner Pay'],['Others','Others']].map(([v,t])=>chip('cat',v,t)).join('')}</div>
+    <label>Type</label><div class="chips">${[['Personal','Personal'],['Ration','राशन'],['Salary','Salary'],['Send to Owner','Owner Pay'],['Others','Others']].map(([v,t])=>chip('cat',v,t)).join('')}</div>
     <label>Amount (₹)</label><input class="f" type="number" step="any" data-in="amount" value="${f.amount??''}">
     <label>${p?'Item name':'Note (what for)'}</label><input class="f" type="text" data-in="note" value="${(f.note||'').replace(/"/g,'&quot;')}">
     ${payBlock()}${foot(f.id?'Save changes':'Add expense')}`;
