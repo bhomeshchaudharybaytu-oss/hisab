@@ -280,12 +280,12 @@ function ask({title,html='',yes='Yes',danger=false}){
   });
 }
 function cfDone(v){$('#cf').classList.remove('show');const r=cfRes;cfRes=null;if(r)r(v)}
-const lbl=e=>({sale:'sale',expense:'expense',rough:'personal item',stock:'stock entry',adjust:'adjustment',ownerin:'Owner se Mila entry'})[e.type]||'entry';
+const lbl=e=>({sale:'sale',expense:'expense',rough:'personal item',stock:'stock entry',adjust:'adjustment',ownerin:'एक्स्ट्रा जमा entry'})[e.type]||'entry';
 function flds(e){
   const o={Date:fd(e.date)};
   if(e.type==='sale'){o.Item=e.kind==='BKT'?'BKT':'Loose';if(e.kind==='BKT'){o.Quantity=e.qty;o.Price=fm(e.price)}else{o.Litres=e.litres;o.Rate=fm(e.rate)}o.Total=fm(e.total);o.Payment=payTxt(e)||'-'}
   else if(e.type==='expense'||e.type==='rough'){o.Type=catName(e);o.Amount=fm(e.amount);o.Note=esc(e.note)||'-';o.Payment=payTxt(e)||'-'}
-  else if(e.type==='ownerin'){o.Type='🤝 Owner se Mila';o.Amount=fm(e.amount);o.Note=esc(e.note)||'-';o.Payment=payTxt(e)||'-'}
+  else if(e.type==='ownerin'){o.Type='🤝 एक्स्ट्रा जमा';o.Amount=fm(e.amount);o.Note=esc(e.note)||'-';o.Payment=payTxt(e)||'-'}
   else if(e.type==='stock'){const L=e.item==='LOOSE';o.Item=L?'Loose':'BKT';o[L?'Litres':'Buckets']=sg(e.qty);o.Note=esc(e.note)||'-'}
   else{o.Cash=sg(e.cash);o.Online=sg(e.online)}
   return o;
@@ -326,7 +326,7 @@ function rangeLabel(){
 function fourCards(){
   const r=rangeOf(),c=r?aggCalc(r[0],r[1]):aggCalc();
   const g=(bg,t,v)=>`<div class="bg" style="background:${bg}"><small>${t}</small><b>${fm(v)}</b></div>`;
-  const o=`<div class="ow"><small>🤝 सेठ से मिला</small><b>${fm(c.ownIn)}</b></div>`;
+  const o=`<div class="ow"><small>🤝 एक्स्ट्रा जमा</small><b>${fm(c.ownIn)}</b></div>`;
   const m=(bg,t,v)=>`<div class="mini" style="background:${bg}"><small>${t}</small><b>${fm(v)}</b></div>`;
   const warn=isOwner()&&aggV<2?'<div class="sum"><b>One-time update needed</b><div class="hint">Tap below once so Personal, Salary and Others totals are counted correctly.</div></div><button class="big s" style="width:100%;margin-bottom:12px" data-act="rebuild">🧮 Rebuild totals now</button>':'';
   return warn+`<div class="two three">${g('linear-gradient(135deg,#1565c0,#1e88e5)','Total sale',c.sale)}${o}${g('linear-gradient(135deg,#00695c,#00897b)','Available balance',R(c.cash+c.online))}</div><div class="four">${m('#6a1b9a','Personal',c.pers)}${m('#c2185b','राशन/खाना',c.rat)}${m('#2e7d32','Salary',c.sal)}${m('#ef6c00','Owner pay',c.own)}${m('#455a64','Others',c.oth)}</div><div class="rl">📅 ${rangeLabel()}</div>`;
@@ -339,7 +339,7 @@ function rowHTML(e){
   if(e.type==='sale'){title=e.kind==='BKT'?`🪣 BKT × ${e.qty} @ ${fm(e.price)}`:`🛢️ Loose ${e.litres} L @ ${fm(e.rate)}`;sub=payTxt(e);amt='+'+fm(e.total);cls='g'}
   else if(e.type==='expense'){title=catName(e);sub=[e.note?esc(e.note):'',payTxt(e)].filter(Boolean).join(' • ');amt='−'+fm(e.amount);cls='r'}
   else if(e.type==='rough'){title='📝 '+esc(e.note||'Personal');sub=payTxt(e);amt='−'+fm(e.amount);cls='r'}
-  else if(e.type==='ownerin'){title='🤝 Owner se Mila';sub=[e.note?esc(e.note):'',payTxt(e)].filter(Boolean).join(' • ');amt='+'+fm(e.amount);cls='g'}
+  else if(e.type==='ownerin'){title='🤝 एक्स्ट्रा जमा';sub=[e.note?esc(e.note):'',payTxt(e)].filter(Boolean).join(' • ');amt='+'+fm(e.amount);cls='g'}
   else if(e.type==='adjust'){title='⇄ Adjust';sub=`Cash ${sg(e.cash)} • Online ${sg(e.online)}`}
   else{title=e.item==='LOOSE'?`🛢️ Loose stock ${sg(e.qty)} L`:`📦 BKT stock ${sg(e.qty)}`;sub=esc(e.note)}
   const btn=mode==='edit'?`<button class="ic" data-act="edit" data-id="${e.id}">✏️</button><button class="ic" data-act="del" data-id="${e.id}">🗑️</button>`:'';
@@ -410,7 +410,7 @@ function home(){
     <button class="big e" data-act="exp">− Expense</button>
     <button class="big" data-act="stock">+ Add Stock</button>
     <button class="big" data-act="adj">⇄ Adjust Cash/Online</button>
-    <button class="big" style="grid-column:1/-1;background:#00695c" data-act="ownin">🤝 Owner se Mila</button>
+    <button class="big" style="grid-column:1/-1;background:#00695c" data-act="ownin">🤝 एक्स्ट्रा जमा</button>
   </div>`:''}
   ${rough.length?`  <h2>Personal kharche: ${fm(rt)}</h2>
   <div class="rl" style="text-align:left">Auto-submits as one entry per day (11:30 PM)</div>
@@ -473,7 +473,7 @@ function history(){
     <div><span>Online</span><b>${fm(r.online)}</b></div>
     ${by}
     <div><span>Total expenses</span><b>${fm(r.exp)}</b></div>
-    ${r.ownIn?`<div><span>🤝 Owner se Mila</span><b class="g">${fm(r.ownIn)}</b></div>`:''}
+    ${r.ownIn?`<div><span>🤝 एक्स्ट्रा जमा</span><b class="g">${fm(r.ownIn)}</b></div>`:''}
   </div>`+groupList(l.filter(e=>e.type!=='adjust'),all,'all');
 }
 
@@ -507,7 +507,7 @@ function draw(){
     ${payBlock()}${foot(f.id?'Save changes':'Add expense')}`;
   }
   if(f.k==='own'){
-    h=`<h3>${f.id?'Edit Owner se Mila':'🤝 Owner se Mila'}</h3>${dateField()}
+    h=`<h3>${f.id?'Edit एक्स्ट्रा जमा':'🤝 एक्स्ट्रा जमा'}</h3>${dateField()}
     <label>Amount (₹)</label><input class="f" type="number" step="any" data-in="amount" value="${f.amount??''}">
     <label>Note (kis kaam ke liye)</label><input class="f" type="text" placeholder="e.g. supplier payment" data-in="note" value="${(f.note||'').replace(/"/g,'&quot;')}">
     ${payBlock()}${foot(f.id?'Save changes':'Add')}`;
