@@ -91,6 +91,11 @@ input.f{width:100%;padding:13px;border:2px solid #1b1b1b;border-radius:10px;font
 .bg{border-radius:16px;padding:16px 8px;color:#fff;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.18)}
 .bg small{display:block;font-size:13px;font-weight:700;opacity:.95}
 .bg b{display:block;font-size:24px;margin-top:6px;line-height:1.1;word-break:break-all}
+.three{grid-template-columns:1fr .62fr 1fr}
+.three .bg b{font-size:19px}
+.ow{align-self:center;text-align:center;background:#fff8e1;color:#bf360c;border:3px dashed #e65100;border-radius:50px 50px 18px 18px;padding:9px 3px 8px;box-shadow:0 0 0 3px #fff8e1,0 0 0 5px #ffb300}
+.ow small{display:block;font-size:10px;font-weight:800;line-height:1.15}
+.ow b{display:block;font-size:14px;margin-top:3px;line-height:1.1;word-break:break-all}
 .four{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:6px}
 .mini{box-shadow:0 2px 5px rgba(0,0,0,.15);border-radius:12px;padding:8px 4px;color:#fff;text-align:center;display:flex;flex-direction:column;justify-content:space-between;min-height:68px}
 .mini small{font-size:10.5px;font-weight:700;line-height:1.15;opacity:.95}
@@ -179,19 +184,20 @@ const payTxt=e=>e.cash&&e.online?`Cash ${fm(e.cash)} + Online ${fm(e.online)}`:e
 
 /* ---------- calculations ---------- */
 function calc(l){
-  const r={sale:0,cash:0,online:0,bkt:0,loL:0,exp:0,by:{},stockIn:0,lStockIn:0};
+  const r={sale:0,cash:0,online:0,bkt:0,loL:0,exp:0,by:{},stockIn:0,lStockIn:0,ownIn:0};
   for(const e of l){
     if(e.type==='sale'){r.sale+=e.total;r.cash+=e.cash;r.online+=e.online;if(e.kind==='BKT')r.bkt+=e.qty;else r.loL+=e.litres}
     else if(e.type==='expense'||e.type==='rough'){const c=catKey(e);r.exp+=e.amount;r.by[c]=(r.by[c]||0)+e.amount;r.cash-=e.cash;r.online-=e.online}
+    else if(e.type==='ownerin'){r.cash+=e.cash;r.online+=e.online;r.ownIn+=e.amount}
     else if(e.type==='adjust'){r.cash+=e.cash;r.online+=e.online}
     else if(e.type==='stock'){if(e.item==='LOOSE')r.lStockIn+=e.qty;else r.stockIn+=e.qty}
   }
-  r.result=R(r.sale-(r.cash+r.online+r.exp));
+  r.result=R(r.sale+r.ownIn-(r.cash+r.online+r.exp));
   return r;
 }
 /* ---------- fast data layer: days/{date} holds that day's entries, meta/agg holds per-day totals ---------- */
 let agg={d:{}},aggV=0,aggState='load',aggFresh=false,dayData={},dayUn={},dayFresh={},allData=null,allUn=null,unsubA=null,busyMig=false;
-const FIELDS=['sale','cash','online','bkt','loL','exp','stockIn','lStockIn','own','cs','sc','so','n','pr','pers','rat','sal','oth'];
+const FIELDS=['sale','cash','online','bkt','loL','exp','stockIn','lStockIn','own','cs','sc','so','n','pr','pers','rat','sal','oth','ownIn'];
 // category key: stored data is NOT changed. Petrol/unknown -> Others, rough -> Personal
 function catKey(e){if(e.type==='rough')return 'Personal';const c=e.cat;return c==='Personal'||c==='Ration'||c==='Salary'||c==='Send to Owner'?c:'Others'}
 const catLbl=k=>k==='Send to Owner'?'Owner Pay':k==='Ration'?'राशन/खाना':k;
@@ -200,7 +206,7 @@ function contrib(e){const c=calc([e]),s=e.type==='sale',isx=e.type==='expense'||
 function aggCalc(from,to){
   const r={};FIELDS.forEach(k=>r[k]=0);
   for(const d in agg.d){if(from&&d<from)continue;if(to&&d>to)continue;const x=agg.d[d];FIELDS.forEach(k=>r[k]+=x[k]||0)}
-  r.result=R(r.sale-(r.cash+r.online+r.exp));return r;
+  r.result=R(r.sale+r.ownIn-(r.cash+r.online+r.exp));return r;
 }
 const allCalc=()=>aggCalc();
 const minDay=()=>{let m=now().d;for(const d in agg.d)if((agg.d[d].n||0)>0&&d<m)m=d;return m};
@@ -274,11 +280,12 @@ function ask({title,html='',yes='Yes',danger=false}){
   });
 }
 function cfDone(v){$('#cf').classList.remove('show');const r=cfRes;cfRes=null;if(r)r(v)}
-const lbl=e=>({sale:'sale',expense:'expense',rough:'personal item',stock:'stock entry',adjust:'adjustment'})[e.type]||'entry';
+const lbl=e=>({sale:'sale',expense:'expense',rough:'personal item',stock:'stock entry',adjust:'adjustment',ownerin:'Owner se Mila entry'})[e.type]||'entry';
 function flds(e){
   const o={Date:fd(e.date)};
   if(e.type==='sale'){o.Item=e.kind==='BKT'?'BKT':'Loose';if(e.kind==='BKT'){o.Quantity=e.qty;o.Price=fm(e.price)}else{o.Litres=e.litres;o.Rate=fm(e.rate)}o.Total=fm(e.total);o.Payment=payTxt(e)||'-'}
   else if(e.type==='expense'||e.type==='rough'){o.Type=catName(e);o.Amount=fm(e.amount);o.Note=esc(e.note)||'-';o.Payment=payTxt(e)||'-'}
+  else if(e.type==='ownerin'){o.Type='🤝 Owner se Mila';o.Amount=fm(e.amount);o.Note=esc(e.note)||'-';o.Payment=payTxt(e)||'-'}
   else if(e.type==='stock'){const L=e.item==='LOOSE';o.Item=L?'Loose':'BKT';o[L?'Litres':'Buckets']=sg(e.qty);o.Note=esc(e.note)||'-'}
   else{o.Cash=sg(e.cash);o.Online=sg(e.online)}
   return o;
@@ -291,8 +298,8 @@ function diff(a,b){
 }
 function effect(oe,ne){
   const a=allCalc(),b={...a},ca=oe?calc([oe]):{},cb=ne?calc([ne]):{};
-  for(const k of ['sale','cash','online','bkt','loL','exp','stockIn','lStockIn'])b[k]=a[k]-(ca[k]||0)+(cb[k]||0);
-  b.result=R(b.sale-(b.cash+b.online+b.exp));
+  for(const k of ['sale','cash','online','bkt','loL','exp','stockIn','lStockIn','ownIn'])b[k]=a[k]-(ca[k]||0)+(cb[k]||0);
+  b.result=R(b.sale+b.ownIn-(b.cash+b.online+b.exp));
   const res=x=>x>0?'Owe '+fm(x):x<0?'Get '+fm(-x):'Clear';
   const rows=[['Cash',a.cash,b.cash,fm],['Online',a.online,b.online,fm],['BKT stock',R(a.stockIn-a.bkt),R(b.stockIn-b.bkt),x=>x],['Loose stock',R(a.lStockIn-a.loL),R(b.lStockIn-b.loL),x=>x+' L'],['Final result',a.result,b.result,res]];
   const ch=rows.filter(r=>R(r[1])!==R(r[2])).map(r=>`<div><span>${r[0]}</span><b>${r[3](r[1])} → ${r[3](r[2])}</b></div>`).join('');
@@ -319,9 +326,10 @@ function rangeLabel(){
 function fourCards(){
   const r=rangeOf(),c=r?aggCalc(r[0],r[1]):aggCalc();
   const g=(bg,t,v)=>`<div class="bg" style="background:${bg}"><small>${t}</small><b>${fm(v)}</b></div>`;
+  const o=`<div class="ow"><small>🤝 सेठ से मिला</small><b>${fm(c.ownIn)}</b></div>`;
   const m=(bg,t,v)=>`<div class="mini" style="background:${bg}"><small>${t}</small><b>${fm(v)}</b></div>`;
   const warn=isOwner()&&aggV<2?'<div class="sum"><b>One-time update needed</b><div class="hint">Tap below once so Personal, Salary and Others totals are counted correctly.</div></div><button class="big s" style="width:100%;margin-bottom:12px" data-act="rebuild">🧮 Rebuild totals now</button>':'';
-  return warn+`<div class="two">${g('linear-gradient(135deg,#1565c0,#1e88e5)','Total sale',c.sale)}${g('linear-gradient(135deg,#00695c,#00897b)','Available balance',R(c.cash+c.online))}</div><div class="four">${m('#6a1b9a','Personal',c.pers)}${m('#c2185b','राशन/खाना',c.rat)}${m('#2e7d32','Salary',c.sal)}${m('#ef6c00','Owner pay',c.own)}${m('#455a64','Others',c.oth)}</div><div class="rl">📅 ${rangeLabel()}</div>`;
+  return warn+`<div class="two three">${g('linear-gradient(135deg,#1565c0,#1e88e5)','Total sale',c.sale)}${o}${g('linear-gradient(135deg,#00695c,#00897b)','Available balance',R(c.cash+c.online))}</div><div class="four">${m('#6a1b9a','Personal',c.pers)}${m('#c2185b','राशन/खाना',c.rat)}${m('#2e7d32','Salary',c.sal)}${m('#ef6c00','Owner pay',c.own)}${m('#455a64','Others',c.oth)}</div><div class="rl">📅 ${rangeLabel()}</div>`;
 }
 
 /* ---------- rendering ---------- */
@@ -331,6 +339,7 @@ function rowHTML(e){
   if(e.type==='sale'){title=e.kind==='BKT'?`🪣 BKT × ${e.qty} @ ${fm(e.price)}`:`🛢️ Loose ${e.litres} L @ ${fm(e.rate)}`;sub=payTxt(e);amt='+'+fm(e.total);cls='g'}
   else if(e.type==='expense'){title=catName(e);sub=[e.note?esc(e.note):'',payTxt(e)].filter(Boolean).join(' • ');amt='−'+fm(e.amount);cls='r'}
   else if(e.type==='rough'){title='📝 '+esc(e.note||'Personal');sub=payTxt(e);amt='−'+fm(e.amount);cls='r'}
+  else if(e.type==='ownerin'){title='🤝 Owner se Mila';sub=[e.note?esc(e.note):'',payTxt(e)].filter(Boolean).join(' • ');amt='+'+fm(e.amount);cls='g'}
   else if(e.type==='adjust'){title='⇄ Adjust';sub=`Cash ${sg(e.cash)} • Online ${sg(e.online)}`}
   else{title=e.item==='LOOSE'?`🛢️ Loose stock ${sg(e.qty)} L`:`📦 BKT stock ${sg(e.qty)}`;sub=esc(e.note)}
   const btn=mode==='edit'?`<button class="ic" data-act="edit" data-id="${e.id}">✏️</button><button class="ic" data-act="del" data-id="${e.id}">🗑️</button>`:'';
@@ -401,6 +410,7 @@ function home(){
     <button class="big e" data-act="exp">− Expense</button>
     <button class="big" data-act="stock">+ Add Stock</button>
     <button class="big" data-act="adj">⇄ Adjust Cash/Online</button>
+    <button class="big" style="grid-column:1/-1;background:#00695c" data-act="ownin">🤝 Owner se Mila</button>
   </div>`:''}
   ${rough.length?`  <h2>Personal kharche: ${fm(rt)}</h2>
   <div class="rl" style="text-align:left">Auto-submits as one entry per day (11:30 PM)</div>
@@ -417,7 +427,7 @@ function groupList(l,all,kind){
   const days={};l.forEach(e=>(days[e.date]=days[e.date]||[]).push(e));
   return Object.keys(days).sort().reverse().map(dt=>{
     const c=calc(days[dt]);
-    const t=kind==='sales'?fm(c.sale):kind==='exp'?'−'+fm(c.exp):kind==='stock'?'BKT '+sg(c.stockIn)+' • '+sg(c.lStockIn)+' L':`Sale ${fm(c.sale)} • Exp ${fm(c.exp)}`;
+    const t=kind==='sales'?fm(c.sale):kind==='exp'?'−'+fm(c.exp):kind==='stock'?'BKT '+sg(c.stockIn)+' • '+sg(c.lStockIn)+' L':`Sale ${fm(c.sale)} • Exp ${fm(c.exp)}`+(c.ownIn?` • Owner ${fm(c.ownIn)}`:'');
     return `<div class="gh"><span>${fd(dt)}</span><span>${t}</span></div>`+list(days[dt]);
   }).join('');
 }
@@ -463,6 +473,7 @@ function history(){
     <div><span>Online</span><b>${fm(r.online)}</b></div>
     ${by}
     <div><span>Total expenses</span><b>${fm(r.exp)}</b></div>
+    ${r.ownIn?`<div><span>🤝 Owner se Mila</span><b class="g">${fm(r.ownIn)}</b></div>`:''}
   </div>`+groupList(l.filter(e=>e.type!=='adjust'),all,'all');
 }
 
@@ -494,6 +505,12 @@ function draw(){
     <label>Amount (₹)</label><input class="f" type="number" step="any" data-in="amount" value="${f.amount??''}">
     <label>${p?'Item name':'Note (what for)'}</label><input class="f" type="text" data-in="note" value="${(f.note||'').replace(/"/g,'&quot;')}">
     ${payBlock()}${foot(f.id?'Save changes':'Add expense')}`;
+  }
+  if(f.k==='own'){
+    h=`<h3>${f.id?'Edit Owner se Mila':'🤝 Owner se Mila'}</h3>${dateField()}
+    <label>Amount (₹)</label><input class="f" type="number" step="any" data-in="amount" value="${f.amount??''}">
+    <label>Note (kis kaam ke liye)</label><input class="f" type="text" placeholder="e.g. supplier payment" data-in="note" value="${(f.note||'').replace(/"/g,'&quot;')}">
+    ${payBlock()}${foot(f.id?'Save changes':'Add')}`;
   }
   if(f.k==='pick'){
     h=`<h3>What stock came in?</h3><div class="pick"><button class="pk b1" data-act="pickitem" data-v="BKT"><span class="tag">✨</span><span class="em">🪣</span><b>Bucket</b><small>BKT • in pieces</small></button><button class="pk b2" data-act="pickitem" data-v="LOOSE"><span class="tag">💧</span><span class="em">🛢️</span><b>Loose Eurea</b><small>in litres</small></button></div><button class="cancel" data-act="close">Cancel</button>`;
@@ -548,6 +565,7 @@ const closeSheet=()=>{stopViewers();$('#sheet').classList.remove('show');f=null}
 function base(e){const n=now();return e?{id:e.id,date:e.date,time:e.time||'',ms:e.ms||Date.now()}:{date:n.d,time:null,ms:Date.now()}}
 function openSale(e){f={k:'sale',...base(e),kind:e?e.kind:'',qty:e&&e.kind==='BKT'?e.qty:'',price:e&&e.kind==='BKT'?e.price:'',litres:e&&e.kind==='LOOSE'?e.litres:'',rate:e&&e.kind==='LOOSE'?e.rate:'',amt:e&&e.kind==='LOOSE'?String(e.total):'',pay:e?(e.cash&&e.online?'split':e.cash?'cash':'online'):'',cashAmt:e?e.cash:''};draw()}
 function openExp(e){f={k:'exp',...base(e),cat:e?catKey(e):'',amount:e?e.amount:'',note:e?e.note||'':'',pay:e?(e.cash&&e.online?'split':e.cash?'cash':e.online?'online':''):'',cashAmt:e?e.cash:''};draw()}
+function openOwnIn(e){f={k:'own',...base(e),amount:e?e.amount:'',note:e?e.note||'':'',pay:e?(e.cash&&e.online?'split':e.cash?'cash':'online'):'',cashAmt:e?e.cash:''};draw()}
 function openPick(){f={k:'pick'};draw()}
 function openStock(e,m,item){f={k:'stock',...base(e),item:e?(e.item||'BKT'):(item||'BKT'),mode:e?'add':(m||'add'),qty:e?e.qty:'',note:e?e.note||'':''};draw()}
 const fbErr=e=>({'auth/email-already-in-use':'This ID already exists in Firebase. Try a different name.','auth/weak-password':'Password is too weak (min 6 characters).','auth/network-request-failed':'No internet connection.','auth/too-many-requests':'Too many attempts. Try again later.'})[e.code]||('Failed: '+(e.message||e));
@@ -659,6 +677,13 @@ function save(){
     const s=split(amt);
     put({type:'expense',...stamp(),cat:f.cat,amount:amt,note:(f.note||'').trim(),cash:s.cash,online:s.online});
   }
+  if(f.k==='own'){
+    const amt=R(f.amount);
+    if(!(amt>0))return alert('Enter amount');
+    if(!f.pay)return alert('Select Online or Cash');
+    const s=split(amt);
+    put({type:'ownerin',...stamp(),amount:amt,note:(f.note||'').trim(),cash:s.cash,online:s.online});
+  }
   if(f.k==='stock'){
     if(f.qty===''||isNaN(+f.qty))return alert('Enter quantity');
     const L=f.item==='LOOSE',cur=L?looseNow():stockNow();
@@ -720,7 +745,7 @@ async function submitPersonal(){
 }
 
 /* ---------- events ---------- */
-const WRITE=new Set(['sale','exp','stock','pickitem','adj','stockfix','edit','del','submitp','mode','save','settings','views','vpw','vedit','vcancel','vdel','vsave','migrate','rebuild']);
+const WRITE=new Set(['sale','exp','ownin','stock','pickitem','adj','stockfix','edit','del','submitp','mode','save','settings','views','vpw','vedit','vcancel','vdel','vsave','migrate','rebuild']);
 document.addEventListener('click',async ev=>{
   if(swiped&&ev.target.closest&&ev.target.closest('.today'))return;
   const tc=ev.target.closest&&ev.target.closest('.today');
@@ -746,6 +771,7 @@ document.addEventListener('click',async ev=>{
     case'hf':hf[htab]=d.v;render();break;
     case'sale':openSale();break;
     case'exp':openExp();break;
+    case'ownin':openOwnIn();break;
     case'stock':openPick();break;
     case'pickitem':openStock(null,'add',d.v);break;
     case'stockfix':openStock(null,'actual',d.v);break;
@@ -770,7 +796,7 @@ document.addEventListener('click',async ev=>{
       break}
     case'submitp':submitPersonal();break;
     case'edit':{const e=tx.find(x=>x.id===d.id);if(!e)break;
-      if(e.type==='sale')openSale(e);else if(e.type==='expense'||e.type==='rough')openExp(e);else if(e.type==='stock')openStock(e);else openAdj(e);break}
+      if(e.type==='sale')openSale(e);else if(e.type==='expense'||e.type==='rough')openExp(e);else if(e.type==='stock')openStock(e);else if(e.type==='ownerin')openOwnIn(e);else openAdj(e);break}
     case'del':{const e=tx.find(x=>x.id===d.id);if(!e)break;
       const ok=await ask({title:`Remove this ${lbl(e)}?`,html:show(e)+effect(e,null),yes:'Yes, Remove',danger:true});
       if(ok)commitOps([{id:e.id,old:e,new:null}]).catch(e=>alert('Failed: '+e.message));break}
